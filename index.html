@@ -117,9 +117,14 @@
   </div>
 
   <script>
-    const AI_ENDPOINTS = [];
+    window.addEventListener("error", function (ev) {
+      var box = document.getElementById("status");
+      if (box) box.textContent = "Error: " + ev.message;
+    });
 
-    const SPONSORS = [
+    var AI_ENDPOINTS = [];
+
+    var SPONSORS = [
       {
         title: "Purificadora Jiménez · Servicio a domicilio",
         videoUrl: "",
@@ -127,95 +132,111 @@
       }
     ];
 
-    const DAILY_LIMIT = 2;
-    const todayKey = "videos_gratis_" + new Date().toISOString().slice(0, 10);
+    var DAILY_LIMIT = 2;
+    var todayKey = "videos_gratis_" + new Date().toISOString().slice(0, 10);
 
-    const generateBtn = document.getElementById("generateBtn");
-    const previewVoiceBtn = document.getElementById("previewVoiceBtn");
-    const aiScriptBtn = document.getElementById("aiScriptBtn");
-    const voiceSelect = document.getElementById("voiceSelect");
-    const statusEl = document.getElementById("status");
-    const adBox = document.getElementById("adBox");
-    const adVideo = document.getElementById("adVideo");
-    const adTitle = document.getElementById("adTitle");
-    const adLink = document.getElementById("adLink");
-    const canvas = document.getElementById("stage");
-    const ctx = canvas.getContext("2d");
+    var generateBtn = document.getElementById("generateBtn");
+    var previewVoiceBtn = document.getElementById("previewVoiceBtn");
+    var aiScriptBtn = document.getElementById("aiScriptBtn");
+    var voiceSelect = document.getElementById("voiceSelect");
+    var statusEl = document.getElementById("status");
+    var adBox = document.getElementById("adBox");
+    var adVideo = document.getElementById("adVideo");
+    var adTitle = document.getElementById("adTitle");
+    var adLink = document.getElementById("adLink");
+    var canvas = document.getElementById("stage");
+    var ctx = canvas.getContext("2d");
 
-    let spanishVoices = [];
+    var spanishVoices = [];
 
     function loadVoices() {
-      const all = window.speechSynthesis ? speechSynthesis.getVoices() : [];
-      spanishVoices = all.filter(v => (v.lang || "").toLowerCase().startsWith("es"));
+      var all = (window.speechSynthesis && speechSynthesis.getVoices) ? speechSynthesis.getVoices() : [];
+      spanishVoices = all.filter(function (v) {
+        return (v.lang || "").toLowerCase().indexOf("es") === 0;
+      });
       voiceSelect.innerHTML = "";
       if (!spanishVoices.length) {
-        const opt = document.createElement("option");
+        var opt = document.createElement("option");
         opt.value = "";
         opt.textContent = "Voz en español predeterminada del celular";
         voiceSelect.appendChild(opt);
         return;
       }
-      spanishVoices.forEach((v, i) => {
-        const opt = document.createElement("option");
+      spanishVoices.forEach(function (v, i) {
+        var opt = document.createElement("option");
         opt.value = String(i);
-        opt.textContent = `${v.name} (${v.lang})`;
+        opt.textContent = v.name + " (" + v.lang + ")";
         voiceSelect.appendChild(opt);
       });
     }
 
+    loadVoices();
     if (window.speechSynthesis) {
-      loadVoices();
       speechSynthesis.onvoiceschanged = loadVoices;
     }
 
     function speakLine(text) {
-      if (!window.speechSynthesis || !text) return;
+      if (!window.speechSynthesis || !text) {
+        statusEl.textContent = "Este navegador no tiene voz integrada disponible.";
+        return;
+      }
       speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
+      var utter = new SpeechSynthesisUtterance(text);
       utter.lang = "es-MX";
-      const chosen = spanishVoices[Number(voiceSelect.value) || 0];
-      if (chosen) utter.voice = chosen;
+      var idx = Number(voiceSelect.value) || 0;
+      if (spanishVoices[idx]) {
+        utter.voice = spanishVoices[idx];
+      }
       speechSynthesis.speak(utter);
     }
 
-    previewVoiceBtn.addEventListener("click", () => {
-      const firstLine = document.getElementById("lines").value
-        .split("\n")
-        .map(s => s.trim())
-        .find(Boolean) || "Hola, así sonará la voz de tu video promocional.";
+    previewVoiceBtn.addEventListener("click", function () {
+      loadVoices();
+      var parts = document.getElementById("lines").value.split("\n");
+      var firstLine = "";
+      for (var i = 0; i < parts.length; i++) {
+        if (parts[i].trim()) {
+          firstLine = parts[i].trim();
+          break;
+        }
+      }
+      if (!firstLine) {
+        firstLine = "Hola, así sonará la voz de tu video promocional.";
+      }
+      statusEl.textContent = "Reproduciendo voz: " + firstLine;
       speakLine(firstLine);
     });
 
     async function enhanceWithMultipleAIs(rawText) {
-      for (const endpoint of AI_ENDPOINTS) {
+      for (var i = 0; i < AI_ENDPOINTS.length; i++) {
         try {
-          const res = await fetch(endpoint, {
+          var res = await fetch(AI_ENDPOINTS[i], {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ prompt: rawText })
           });
           if (res.ok) {
-            const data = await res.json();
+            var data = await res.json();
             if (Array.isArray(data.lines) && data.lines.length) {
               return data.lines;
             }
           }
-        } catch (_) {}
+        } catch (err) {}
       }
-      const base = rawText.split("\n").map(s => s.trim()).filter(Boolean);
-      const topic = base[0] || "tu negocio local";
+      var clean = rawText.split("\n").map(function (s) { return s.trim(); }).filter(Boolean);
+      var topic = clean.length ? clean[0] : "tu negocio local";
       return [
-        `¿Buscas ${topic}?`,
+        "¿Buscas " + topic + "?",
         "Escríbenos hoy por WhatsApp y te atendemos rápido",
         "Calidad y servicio directo hasta tu puerta",
         "Mándanos mensaje ahora mismo"
       ];
     }
 
-    aiScriptBtn.addEventListener("click", async () => {
-      const box = document.getElementById("lines");
+    aiScriptBtn.addEventListener("click", async function () {
+      var box = document.getElementById("lines");
       statusEl.textContent = "Preparando frases con ritmo para video...";
-      const improved = await enhanceWithMultipleAIs(box.value);
+      var improved = await enhanceWithMultipleAIs(box.value);
       box.value = improved.join("\n");
       statusEl.textContent = AI_ENDPOINTS.length
         ? "Frases listas con IA conectada."
@@ -223,9 +244,9 @@
     });
 
     function loadImage(file) {
-      return new Promise((resolve, reject) => {
-        const img = new Image();
-        img.onload = () => resolve(img);
+      return new Promise(function (resolve, reject) {
+        var img = new Image();
+        img.onload = function () { resolve(img); };
         img.onerror = reject;
         img.src = URL.createObjectURL(file);
       });
@@ -235,9 +256,9 @@
       ctx.fillStyle = "#020617";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      const baseScale = Math.max(canvas.width / img.width, canvas.height / img.height);
-      let zoom = 1.04;
-      let offsetX = 0;
+      var baseScale = Math.max(canvas.width / img.width, canvas.height / img.height);
+      var zoom = 1.04;
+      var offsetX = 0;
 
       if (motionType === "zoom-in") {
         zoom = 1 + 0.14 * progress;
@@ -248,19 +269,19 @@
         offsetX = (progress - 0.5) * 60;
       }
 
-      const w = img.width * baseScale * zoom;
-      const h = img.height * baseScale * zoom;
-      const x = (canvas.width - w) / 2 + offsetX;
-      const y = (canvas.height - h) / 2;
+      var w = img.width * baseScale * zoom;
+      var h = img.height * baseScale * zoom;
+      var x = (canvas.width - w) / 2 + offsetX;
+      var y = (canvas.height - h) / 2;
 
-      const fade = Math.min(1, progress * 6, (1 - progress) * 6);
+      var fade = Math.min(1, progress * 6, (1 - progress) * 6);
       ctx.save();
       ctx.globalAlpha = Math.max(0.25, fade);
       ctx.drawImage(img, x, y, w, h);
       ctx.restore();
 
       if (text) {
-        const slideUp = (1 - Math.min(1, progress * 5)) * 28;
+        var slideUp = (1 - Math.min(1, progress * 5)) * 28;
         ctx.fillStyle = "rgba(2, 6, 23, 0.76)";
         ctx.fillRect(40, 910 + slideUp, canvas.width - 80, 230);
 
@@ -268,14 +289,14 @@
         ctx.font = "bold 44px system-ui, sans-serif";
         ctx.textAlign = "center";
 
-        const words = text.split(" ");
-        let line = "";
-        let ty = 985 + slideUp;
-        for (const word of words) {
-          const test = line + word + " ";
+        var words = text.split(" ");
+        var line = "";
+        var ty = 985 + slideUp;
+        for (var i = 0; i < words.length; i++) {
+          var test = line + words[i] + " ";
           if (ctx.measureText(test).width > canvas.width - 130 && line) {
             ctx.fillText(line.trim(), canvas.width / 2, ty);
-            line = word + " ";
+            line = words[i] + " ";
             ty += 56;
           } else {
             line = test;
@@ -285,30 +306,33 @@
       }
     }
 
-    generateBtn.addEventListener("click", async () => {
-      const used = Number(localStorage.getItem(todayKey) || "0");
+    generateBtn.addEventListener("click", async function () {
+      var used = Number(localStorage.getItem(todayKey) || "0");
       if (used >= DAILY_LIMIT) {
         statusEl.textContent = "Ya usaste tus 2 videos gratis de hoy. Vuelve mañana.";
         return;
       }
-      const files = Array.from(document.getElementById("images").files).slice(0, 5);
+
+      var fileInput = document.getElementById("images");
+      var files = Array.prototype.slice.call(fileInput.files || [], 0, 5);
       if (!files.length) {
         statusEl.textContent = "Sube al menos una imagen para empezar.";
         return;
       }
 
-      const lines = document.getElementById("lines").value
+      var lines = document.getElementById("lines").value
         .split("\n")
-        .map(s => s.trim())
+        .map(function (s) { return s.trim(); })
         .filter(Boolean);
 
-      const motionType = document.getElementById("motion").value;
-      const totalSec = Math.max(15, Math.min(30, Number(document.getElementById("duration").value) || 15));
-      const audioFile = document.getElementById("audio").files.item(0);
+      var motionType = document.getElementById("motion").value;
+      var totalSec = Math.max(15, Math.min(30, Number(document.getElementById("duration").value) || 15));
+      var audioInput = document.getElementById("audio");
+      var audioFile = (audioInput.files && audioInput.files.length) ? audioInput.files[0] : null;
 
       generateBtn.disabled = true;
 
-      const sponsor = SPONSORS.at(Math.floor(Math.random() * SPONSORS.length));
+      var sponsor = SPONSORS[Math.floor(Math.random() * SPONSORS.length)];
       adTitle.textContent = sponsor.title;
       adLink.href = sponsor.whatsappUrl;
       if (sponsor.videoUrl) {
@@ -319,52 +343,58 @@
       }
       adBox.style.display = "block";
 
-      const imgs = await Promise.all(files.map(loadImage));
-      const stream = canvas.captureStream(30);
+      var imgs = await Promise.all(files.map(loadImage));
+      var stream = canvas.captureStream(30);
 
-      let audioEl = null;
+      var audioEl = null;
       if (audioFile) {
         audioEl = new Audio(URL.createObjectURL(audioFile));
-        const audioCtx = new AudioContext();
-        const src = audioCtx.createMediaElementSource(audioEl);
-        const dest = audioCtx.createMediaStreamDestination();
+        var audioCtx = new AudioContext();
+        var src = audioCtx.createMediaElementSource(audioEl);
+        var dest = audioCtx.createMediaStreamDestination();
         src.connect(dest);
-        dest.stream.getAudioTracks().forEach(track => stream.addTrack(track));
+        dest.stream.getAudioTracks().forEach(function (track) {
+          stream.addTrack(track);
+        });
         audioEl.play();
       }
 
-      const recorder = new MediaRecorder(stream, { mimeType: "video/webm" });
-      const chunks = new Array();
-      recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+      var recorder = new MediaRecorder(stream, { mimeType: "video/webm" });
+      var chunks = [];
+      recorder.ondataavailable = function (e) {
+        if (e.data.size) chunks.push(e.data);
+      };
 
-      const done = new Promise(resolve => {
-        recorder.onstop = () => resolve(new Blob(chunks, { type: "video/webm" }));
+      var done = new Promise(function (resolve) {
+        recorder.onstop = function () {
+          resolve(new Blob(chunks, { type: "video/webm" }));
+        };
       });
 
       recorder.start();
-      const start = performance.now();
-      let lastSpokenIndex = -1;
+      var start = performance.now();
+      var lastSpokenIndex = -1;
 
-      const timer = setInterval(() => {
-        const elapsed = (performance.now() - start) / 1000;
-        const left = Math.max(0, Math.ceil(totalSec - elapsed));
+      var timer = setInterval(function () {
+        var elapsed = (performance.now() - start) / 1000;
+        var left = Math.max(0, Math.ceil(totalSec - elapsed));
         statusEl.textContent = "Armando tu video animado... listo en " + left + " s";
 
-        const imgFloat = (elapsed / totalSec) * imgs.length;
-        const imgIndex = Math.min(imgs.length - 1, Math.floor(imgFloat));
-        const slideProgress = Math.min(1, imgFloat - imgIndex);
+        var imgFloat = (elapsed / totalSec) * imgs.length;
+        var imgIndex = Math.min(imgs.length - 1, Math.floor(imgFloat));
+        var slideProgress = Math.min(1, imgFloat - imgIndex);
 
-        const lineIndex = lines.length
+        var lineIndex = lines.length
           ? Math.min(lines.length - 1, Math.floor((elapsed / totalSec) * lines.length))
           : 0;
 
-        const currentLine = lines.at(lineIndex) || "";
+        var currentLine = lines[lineIndex] || "";
         if (!audioFile && currentLine && lineIndex !== lastSpokenIndex) {
           lastSpokenIndex = lineIndex;
           speakLine(currentLine);
         }
 
-        drawAnimatedSlide(imgs.at(imgIndex), currentLine, slideProgress, motionType);
+        drawAnimatedSlide(imgs[imgIndex], currentLine, slideProgress, motionType);
 
         if (elapsed >= totalSec) {
           clearInterval(timer);
@@ -374,11 +404,11 @@
         }
       }, 33);
 
-      const blob = await done;
+      var blob = await done;
       localStorage.setItem(todayKey, String(used + 1));
 
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
       a.href = url;
       a.download = "video-promocional-animado.webm";
       a.click();
@@ -389,6 +419,3 @@
   </script>
 </body>
 </html>
-
-
-
