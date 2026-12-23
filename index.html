@@ -104,7 +104,7 @@
     <button id="generateBtn">Crear video animado gratis</button>
 
     <div id="adBox" class="ad-box">
-      <div id="adTag" style="font-size:0.8rem;color:#7dd3fc;margin-bottom:6px;">
+      <div style="font-size:0.8rem;color:#7dd3fc;margin-bottom:6px;">
         Patrocinador · Tu video se está preparando...
       </div>
       <video id="adVideo" autoplay muted loop playsinline></video>
@@ -173,7 +173,7 @@
       speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
       utter.lang = "es-MX";
-      const chosen = spanishVoices[Number(voiceSelect.value)];
+      const chosen = spanishVoices[Number(voiceSelect.value) || 0];
       if (chosen) utter.voice = chosen;
       speechSynthesis.speak(utter);
     }
@@ -291,4 +291,104 @@
         statusEl.textContent = "Ya usaste tus 2 videos gratis de hoy. Vuelve mañana.";
         return;
       }
+      const files = Array.from(document.getElementById("images").files).slice(0, 5);
+      if (!files.length) {
+        statusEl.textContent = "Sube al menos una imagen para empezar.";
+        return;
+      }
+
+      const lines = document.getElementById("lines").value
+        .split("\n")
+        .map(s => s.trim())
+        .filter(Boolean);
+
+      const motionType = document.getElementById("motion").value;
+      const totalSec = Math.max(15, Math.min(30, Number(document.getElementById("duration").value) || 15));
+      const audioFile = document.getElementById("audio").files.item(0);
+
+      generateBtn.disabled = true;
+
+      const sponsor = SPONSORS.at(Math.floor(Math.random() * SPONSORS.length));
+      adTitle.textContent = sponsor.title;
+      adLink.href = sponsor.whatsappUrl;
+      if (sponsor.videoUrl) {
+        adVideo.src = sponsor.videoUrl;
+        adVideo.style.display = "block";
+      } else {
+        adVideo.style.display = "none";
+      }
+      adBox.style.display = "block";
+
+      const imgs = await Promise.all(files.map(loadImage));
+      const stream = canvas.captureStream(30);
+
+      let audioEl = null;
+      if (audioFile) {
+        audioEl = new Audio(URL.createObjectURL(audioFile));
+        const audioCtx = new AudioContext();
+        const src = audioCtx.createMediaElementSource(audioEl);
+        const dest = audioCtx.createMediaStreamDestination();
+        src.connect(dest);
+        dest.stream.getAudioTracks().forEach(track => stream.addTrack(track));
+        audioEl.play();
+      }
+
+      const recorder = new MediaRecorder(stream, { mimeType: "video/webm" });
+      const chunks = new Array();
+      recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+
+      const done = new Promise(resolve => {
+        recorder.onstop = () => resolve(new Blob(chunks, { type: "video/webm" }));
+      });
+
+      recorder.start();
+      const start = performance.now();
+      let lastSpokenIndex = -1;
+
+      const timer = setInterval(() => {
+        const elapsed = (performance.now() - start) / 1000;
+        const left = Math.max(0, Math.ceil(totalSec - elapsed));
+        statusEl.textContent = "Armando tu video animado... listo en " + left + " s";
+
+        const imgFloat = (elapsed / totalSec) * imgs.length;
+        const imgIndex = Math.min(imgs.length - 1, Math.floor(imgFloat));
+        const slideProgress = Math.min(1, imgFloat - imgIndex);
+
+        const lineIndex = lines.length
+          ? Math.min(lines.length - 1, Math.floor((elapsed / totalSec) * lines.length))
+          : 0;
+
+        const currentLine = lines.at(lineIndex) || "";
+        if (!audioFile && currentLine && lineIndex !== lastSpokenIndex) {
+          lastSpokenIndex = lineIndex;
+          speakLine(currentLine);
+        }
+
+        drawAnimatedSlide(imgs.at(imgIndex), currentLine, slideProgress, motionType);
+
+        if (elapsed >= totalSec) {
+          clearInterval(timer);
+          if (audioEl) audioEl.pause();
+          if (window.speechSynthesis) speechSynthesis.cancel();
+          recorder.stop();
+        }
+      }, 33);
+
+      const blob = await done;
+      localStorage.setItem(todayKey, String(used + 1));
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "video-promocional-animado.webm";
+      a.click();
+
+      statusEl.textContent = "Listo: tu video animado ya se descargó.";
+      generateBtn.disabled = false;
+    });
+  </script>
+</body>
+</html>
+
+
 
