@@ -24,7 +24,7 @@
     }
     h1 { font-size: 1.3rem; margin-top: 0; }
     label { display: block; font-size: 0.9rem; margin: 12px 0 6px; color: #cbd5e1; }
-    input, textarea, button {
+    input, textarea, select, button {
       width: 100%;
       box-sizing: border-box;
       border-radius: 8px;
@@ -32,16 +32,18 @@
       padding: 10px;
       font-size: 0.95rem;
     }
-    input, textarea { background: #0f172a; color: #f8fafc; }
+    input, textarea, select { background: #0f172a; color: #f8fafc; }
     button {
-      margin-top: 16px;
+      margin-top: 12px;
       background: #22c55e;
       color: #052e16;
       font-weight: 700;
       border: none;
       cursor: pointer;
     }
+    button.secondary { background: #334155; color: #f8fafc; }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .row { display: flex; gap: 8px; }
     .ad-box {
       display: none;
       margin-top: 16px;
@@ -68,24 +70,38 @@
 </head>
 <body>
   <div class="app">
-    <h1>Crea tu video vertical gratis (9:16)</h1>
+    <h1>Crea tu video animado gratis (9:16)</h1>
     <p style="font-size:0.85rem;color:#94a3b8;margin-top:0;">
-      Se procesa en tu propio equipo. Límite: 2 videos gratis al día.
+      Con movimiento suave, texto animado y voz en español. Límite: 2 videos al día.
     </p>
 
     <label>1. Sube de 1 a 5 imágenes</label>
     <input id="images" type="file" accept="image/*" multiple />
 
-    <label>2. Frases (una por renglón, se reparten en el video)</label>
-    <textarea id="lines" rows="4" placeholder="Escribe tu pedido por WhatsApp&#10;Te lo llevamos directo a casa&#10;Servicio rápido en tu colonia"></textarea>
+    <label>2. Frases del cliente (una por renglón)</label>
+    <textarea id="lines" rows="4" placeholder="Mándanos tu pedido por WhatsApp&#10;Te lo llevamos directo a tu puerta&#10;Servicio rápido en tu colonia"></textarea>
 
-    <label>3. Audio de voz o música (opcional, MP3 o M4A)</label>
+    <label>3. Estilo de movimiento</label>
+    <select id="motion">
+      <option value="zoom-in">Acercamiento suave (zoom in)</option>
+      <option value="zoom-out">Alejamiento suave (zoom out)</option>
+      <option value="pan">Desplazamiento lateral (paneo)</option>
+    </select>
+
+    <label>4. Voz automática en español</label>
+    <select id="voiceSelect"></select>
+    <div class="row">
+      <button id="previewVoiceBtn" type="button" class="secondary">Escuchar voz</button>
+      <button id="aiScriptBtn" type="button" class="secondary">Mejorar frases con IA</button>
+    </div>
+
+    <label>5. Audio MP3/M4A para incrustar en el archivo (opcional)</label>
     <input id="audio" type="file" accept="audio/*" />
 
-    <label>4. Duración total en segundos (10 a 30)</label>
-    <input id="duration" type="number" min="10" max="30" value="15" />
+    <label>6. Duración total en segundos (15 a 30)</label>
+    <input id="duration" type="number" min="15" max="30" value="15" />
 
-    <button id="generateBtn">Crear video gratis</button>
+    <button id="generateBtn">Crear video animado gratis</button>
 
     <div id="adBox" class="ad-box">
       <div id="adTag" style="font-size:0.8rem;color:#7dd3fc;margin-bottom:6px;">
@@ -101,6 +117,8 @@
   </div>
 
   <script>
+    const AI_ENDPOINTS = [];
+
     const SPONSORS = [
       {
         title: "Purificadora Jiménez · Servicio a domicilio",
@@ -113,6 +131,9 @@
     const todayKey = "videos_gratis_" + new Date().toISOString().slice(0, 10);
 
     const generateBtn = document.getElementById("generateBtn");
+    const previewVoiceBtn = document.getElementById("previewVoiceBtn");
+    const aiScriptBtn = document.getElementById("aiScriptBtn");
+    const voiceSelect = document.getElementById("voiceSelect");
     const statusEl = document.getElementById("status");
     const adBox = document.getElementById("adBox");
     const adVideo = document.getElementById("adVideo");
@@ -120,6 +141,86 @@
     const adLink = document.getElementById("adLink");
     const canvas = document.getElementById("stage");
     const ctx = canvas.getContext("2d");
+
+    let spanishVoices = [];
+
+    function loadVoices() {
+      const all = window.speechSynthesis ? speechSynthesis.getVoices() : [];
+      spanishVoices = all.filter(v => (v.lang || "").toLowerCase().startsWith("es"));
+      voiceSelect.innerHTML = "";
+      if (!spanishVoices.length) {
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = "Voz en español predeterminada del celular";
+        voiceSelect.appendChild(opt);
+        return;
+      }
+      spanishVoices.forEach((v, i) => {
+        const opt = document.createElement("option");
+        opt.value = String(i);
+        opt.textContent = `${v.name} (${v.lang})`;
+        voiceSelect.appendChild(opt);
+      });
+    }
+
+    if (window.speechSynthesis) {
+      loadVoices();
+      speechSynthesis.onvoiceschanged = loadVoices;
+    }
+
+    function speakLine(text) {
+      if (!window.speechSynthesis || !text) return;
+      speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = "es-MX";
+      const chosen = spanishVoices[Number(voiceSelect.value)];
+      if (chosen) utter.voice = chosen;
+      speechSynthesis.speak(utter);
+    }
+
+    previewVoiceBtn.addEventListener("click", () => {
+      const firstLine = document.getElementById("lines").value
+        .split("\n")
+        .map(s => s.trim())
+        .find(Boolean) || "Hola, así sonará la voz de tu video promocional.";
+      speakLine(firstLine);
+    });
+
+    async function enhanceWithMultipleAIs(rawText) {
+      for (const endpoint of AI_ENDPOINTS) {
+        try {
+          const res = await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ prompt: rawText })
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (Array.isArray(data.lines) && data.lines.length) {
+              return data.lines;
+            }
+          }
+        } catch (_) {}
+      }
+      const base = rawText.split("\n").map(s => s.trim()).filter(Boolean);
+      const topic = base[0] || "tu negocio local";
+      return [
+        `¿Buscas ${topic}?`,
+        "Escríbenos hoy por WhatsApp y te atendemos rápido",
+        "Calidad y servicio directo hasta tu puerta",
+        "Mándanos mensaje ahora mismo"
+      ];
+    }
+
+    aiScriptBtn.addEventListener("click", async () => {
+      const box = document.getElementById("lines");
+      statusEl.textContent = "Preparando frases con ritmo para video...";
+      const improved = await enhanceWithMultipleAIs(box.value);
+      box.value = improved.join("\n");
+      statusEl.textContent = AI_ENDPOINTS.length
+        ? "Frases listas con IA conectada."
+        : "Frases mejoradas con plantilla local (lista para conectar tus IAs).";
+    });
 
     function loadImage(file) {
       return new Promise((resolve, reject) => {
@@ -130,18 +231,38 @@
       });
     }
 
-    function drawSlide(img, text) {
+    function drawAnimatedSlide(img, text, progress, motionType) {
       ctx.fillStyle = "#020617";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      const scale = Math.max(canvas.width / img.width, canvas.height / img.height);
-      const w = img.width * scale;
-      const h = img.height * scale;
-      ctx.drawImage(img, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+      const baseScale = Math.max(canvas.width / img.width, canvas.height / img.height);
+      let zoom = 1.04;
+      let offsetX = 0;
+
+      if (motionType === "zoom-in") {
+        zoom = 1 + 0.14 * progress;
+      } else if (motionType === "zoom-out") {
+        zoom = 1.14 - 0.14 * progress;
+      } else {
+        zoom = 1.12;
+        offsetX = (progress - 0.5) * 60;
+      }
+
+      const w = img.width * baseScale * zoom;
+      const h = img.height * baseScale * zoom;
+      const x = (canvas.width - w) / 2 + offsetX;
+      const y = (canvas.height - h) / 2;
+
+      const fade = Math.min(1, progress * 6, (1 - progress) * 6);
+      ctx.save();
+      ctx.globalAlpha = Math.max(0.25, fade);
+      ctx.drawImage(img, x, y, w, h);
+      ctx.restore();
 
       if (text) {
-        ctx.fillStyle = "rgba(2, 6, 23, 0.72)";
-        ctx.fillRect(40, 920, canvas.width - 80, 220);
+        const slideUp = (1 - Math.min(1, progress * 5)) * 28;
+        ctx.fillStyle = "rgba(2, 6, 23, 0.76)";
+        ctx.fillRect(40, 910 + slideUp, canvas.width - 80, 230);
 
         ctx.fillStyle = "#ffffff";
         ctx.font = "bold 44px system-ui, sans-serif";
@@ -149,18 +270,18 @@
 
         const words = text.split(" ");
         let line = "";
-        let y = 995;
+        let ty = 985 + slideUp;
         for (const word of words) {
           const test = line + word + " ";
           if (ctx.measureText(test).width > canvas.width - 130 && line) {
-            ctx.fillText(line.trim(), canvas.width / 2, y);
+            ctx.fillText(line.trim(), canvas.width / 2, ty);
             line = word + " ";
-            y += 56;
+            ty += 56;
           } else {
             line = test;
           }
         }
-        ctx.fillText(line.trim(), canvas.width / 2, y);
+        ctx.fillText(line.trim(), canvas.width / 2, ty);
       }
     }
 
@@ -171,89 +292,3 @@
         return;
       }
 
-      const files = Array.from(document.getElementById("images").files).slice(0, 5);
-      if (!files.length) {
-        statusEl.textContent = "Sube al menos una imagen para empezar.";
-        return;
-      }
-
-      const lines = document.getElementById("lines").value
-        .split("\n")
-        .map(s => s.trim())
-        .filter(Boolean);
-
-      const totalSec = Math.max(15, Math.min(30, Number(document.getElementById("duration").value) || 15));
-      const audioFile = document.getElementById("audio").files[0];
-
-      generateBtn.disabled = true;
-
-      const sponsor = SPONSORS[Math.floor(Math.random() * SPONSORS.length)];
-      adTitle.textContent = sponsor.title;
-      adLink.href = sponsor.whatsappUrl;
-      if (sponsor.videoUrl) {
-        adVideo.src = sponsor.videoUrl;
-        adVideo.style.display = "block";
-      } else {
-        adVideo.style.display = "none";
-      }
-      adBox.style.display = "block";
-
-      const imgs = await Promise.all(files.map(loadImage));
-      const stream = canvas.captureStream(30);
-
-      let audioEl = null;
-      if (audioFile) {
-        audioEl = new Audio(URL.createObjectURL(audioFile));
-        const audioCtx = new AudioContext();
-        const src = audioCtx.createMediaElementSource(audioEl);
-        const dest = audioCtx.createMediaStreamDestination();
-        src.connect(dest);
-        dest.stream.getAudioTracks().forEach(track => stream.addTrack(track));
-        audioEl.play();
-      }
-
-      const recorder = new MediaRecorder(stream, { mimeType: "video/webm" });
-      const chunks = [];
-      recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
-
-      const done = new Promise(resolve => {
-        recorder.onstop = () => resolve(new Blob(chunks, { type: "video/webm" }));
-      });
-
-      recorder.start();
-      const start = performance.now();
-
-      const timer = setInterval(() => {
-        const elapsed = (performance.now() - start) / 1000;
-        const left = Math.max(0, Math.ceil(totalSec - elapsed));
-        statusEl.textContent = `Armando tu video... listo en ${left} s`;
-
-        const imgIndex = Math.min(imgs.length - 1, Math.floor((elapsed / totalSec) * imgs.length));
-        const lineIndex = lines.length
-          ? Math.min(lines.length - 1, Math.floor((elapsed / totalSec) * lines.length))
-          : 0;
-
-        drawSlide(imgs[imgIndex], lines[lineIndex] || "");
-
-        if (elapsed >= totalSec) {
-          clearInterval(timer);
-          if (audioEl) audioEl.pause();
-          recorder.stop();
-        }
-      }, 100);
-
-      const blob = await done;
-      localStorage.setItem(todayKey, String(used + 1));
-
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "video-promocional.webm";
-      a.click();
-
-      statusEl.textContent = "Listo: tu video ya se descargó.";
-      generateBtn.disabled = false;
-    });
-  </script>
-</body>
-</html>
