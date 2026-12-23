@@ -243,66 +243,104 @@
         : "Frases mejoradas con plantilla local (lista para conectar tus IAs).";
     });
 
-    function loadImage(file) {
-      return new Promise(function (resolve, reject) {
-        var img = new Image();
-        img.onload = function () { resolve(img); };
-        img.onerror = reject;
-        img.src = URL.createObjectURL(file);
-      });
+        function easeInOut(t) {
+      return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
     }
 
-    function drawAnimatedSlide(img, text, progress, motionType) {
-      ctx.fillStyle = "#020617";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-
+    function drawCinemaLayer(img, progress, alpha, motionType, index) {
+      var e = easeInOut(Math.max(0, Math.min(1, progress)));
       var baseScale = Math.max(canvas.width / img.width, canvas.height / img.height);
-      var zoom = 1.04;
-      var offsetX = 0;
+      var mode = motionType;
+      if (motionType === "cinema") {
+        var modes = ["zoom-in", "pan-right", "zoom-out", "pan-left"];
+        mode = modes[index % modes.length];
+      }
 
-      if (motionType === "zoom-in") {
-        zoom = 1 + 0.14 * progress;
-      } else if (motionType === "zoom-out") {
-        zoom = 1.14 - 0.14 * progress;
+      var zoom = 1.08;
+      var offsetX = 0;
+      var offsetY = 0;
+
+      if (mode === "zoom-in") {
+        zoom = 1.04 + 0.16 * e;
+        offsetY = -18 * e;
+      } else if (mode === "zoom-out") {
+        zoom = 1.2 - 0.16 * e;
+        offsetY = 18 * (1 - e);
+      } else if (mode === "pan-left") {
+        zoom = 1.16;
+        offsetX = (0.5 - e) * 78;
       } else {
-        zoom = 1.12;
-        offsetX = (progress - 0.5) * 60;
+        zoom = 1.16;
+        offsetX = (e - 0.5) * 78;
       }
 
       var w = img.width * baseScale * zoom;
       var h = img.height * baseScale * zoom;
       var x = (canvas.width - w) / 2 + offsetX;
-      var y = (canvas.height - h) / 2;
+      var y = (canvas.height - h) / 2 + offsetY;
 
-      var fade = Math.min(1, progress * 6, (1 - progress) * 6);
       ctx.save();
-      ctx.globalAlpha = Math.max(0.25, fade);
+      ctx.globalAlpha = alpha;
+      ctx.filter = "contrast(1.08) saturate(1.12)";
       ctx.drawImage(img, x, y, w, h);
       ctx.restore();
+    }
+
+    function drawAnimatedSlide(imgs, imgIndex, text, progress, motionType) {
+      ctx.fillStyle = "#020617";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      var prevIndex = imgIndex > 0 ? imgIndex - 1 : imgIndex;
+      var crossFade = progress < 0.18 && imgIndex > 0 ? progress / 0.18 : 1;
+
+      if (crossFade < 1) {
+        drawCinemaLayer(imgs[prevIndex], 1, 1, motionType, prevIndex);
+      }
+      drawCinemaLayer(imgs[imgIndex], progress, crossFade, motionType, imgIndex);
+
+      var grad = ctx.createRadialGradient(
+        canvas.width / 2, canvas.height / 2, canvas.width * 0.28,
+        canvas.width / 2, canvas.height / 2, canvas.height * 0.68
+      );
+      grad.addColorStop(0, "rgba(0,0,0,0)");
+      grad.addColorStop(1, "rgba(0,0,0,0.62)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(0, 0, canvas.width, 96);
+      ctx.fillRect(0, canvas.height - 96, canvas.width, 96);
 
       if (text) {
-        var slideUp = (1 - Math.min(1, progress * 5)) * 28;
-        ctx.fillStyle = "rgba(2, 6, 23, 0.76)";
-        ctx.fillRect(40, 910 + slideUp, canvas.width - 80, 230);
+        var enter = easeInOut(Math.min(1, progress * 4.5));
+        var exit = progress > 0.88 ? Math.max(0, (1 - progress) / 0.12) : 1;
+        var textAlpha = enter * exit;
+        var slideUp = (1 - enter) * 26;
 
-        ctx.fillStyle = "#ffffff";
-        ctx.font = "bold 44px system-ui, sans-serif";
+        ctx.save();
+        ctx.globalAlpha = textAlpha;
+        ctx.fillStyle = "rgba(2, 6, 23, 0.72)";
+        ctx.fillRect(42, 912 + slideUp, canvas.width - 84, 210);
+
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "bold 42px system-ui, sans-serif";
         ctx.textAlign = "center";
 
         var words = text.split(" ");
         var line = "";
-        var ty = 985 + slideUp;
+        var ty = 986 + slideUp;
         for (var i = 0; i < words.length; i++) {
           var test = line + words[i] + " ";
-          if (ctx.measureText(test).width > canvas.width - 130 && line) {
+          if (ctx.measureText(test).width > canvas.width - 132 && line) {
             ctx.fillText(line.trim(), canvas.width / 2, ty);
             line = words[i] + " ";
-            ty += 56;
+            ty += 54;
           } else {
             line = test;
           }
         }
         ctx.fillText(line.trim(), canvas.width / 2, ty);
+        ctx.restore();
       }
     }
 
@@ -326,6 +364,7 @@
         .filter(Boolean);
 
       var motionType = document.getElementById("motion").value;
+      if (motionType === "zoom-in") motionType = "cinema";
       var totalSec = Math.max(15, Math.min(30, Number(document.getElementById("duration").value) || 15));
       var audioInput = document.getElementById("audio");
       var audioFile = (audioInput.files && audioInput.files.length) ? audioInput.files[0] : null;
@@ -378,7 +417,7 @@
       var timer = setInterval(function () {
         var elapsed = (performance.now() - start) / 1000;
         var left = Math.max(0, Math.ceil(totalSec - elapsed));
-        statusEl.textContent = "Armando tu video animado... listo en " + left + " s";
+        statusEl.textContent = "Grabando escena de película... listo en " + left + " s";
 
         var imgFloat = (elapsed / totalSec) * imgs.length;
         var imgIndex = Math.min(imgs.length - 1, Math.floor(imgFloat));
@@ -394,7 +433,7 @@
           speakLine(currentLine);
         }
 
-        drawAnimatedSlide(imgs[imgIndex], currentLine, slideProgress, motionType);
+        drawAnimatedSlide(imgs, imgIndex, currentLine, slideProgress, motionType);
 
         if (elapsed >= totalSec) {
           clearInterval(timer);
@@ -410,10 +449,10 @@
       var url = URL.createObjectURL(blob);
       var a = document.createElement("a");
       a.href = url;
-      a.download = "video-promocional-animado.webm";
+      a.download = "video-estilo-pelicula.webm";
       a.click();
 
-      statusEl.textContent = "Listo: tu video animado ya se descargó.";
+      statusEl.textContent = "Listo: tu video estilo película ya se descargó.";
       generateBtn.disabled = false;
     });
   </script>
